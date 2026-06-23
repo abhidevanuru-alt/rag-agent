@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  # FastAPI Backend
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    ports:
+      - "8000:8000"
+    environment:
+      - LLM_PROVIDER=ollama
+      - LLM_MODEL=mistral
+      - OLLAMA_BASE_URL=http://ollama:11434
+    volumes:
+      - ./data:/app/data
+      - ./vectorstore:/app/vectorstore
+      - ./logs:/app/logs
+    depends_on:
+      - ollama
+    networks:
+      - rag-network
+    restart: unless-stopped
+
+  # Streamlit Frontend
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+    ports:
+      - "8501:8501"
+    environment:
+      - API_URL=http://api:8000
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      - api
+    networks:
+      - rag-network
+    restart: unless-stopped
+
+  # Ollama Local LLM
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - rag-network
+    restart: unless-stopped
+    # Uncomment to automatically pull models on startup
+    # entrypoint: bash -c "ollama serve & sleep 5 && ollama pull mistral"
+
+  # Optional: ChromaDB UI (for debugging)
+  # chroma-ui:
+  #   image: ghcr.io/chroma-core/chroma:latest
+  #   ports:
+  #     - "8888:8000"
+  #   environment:
+  #     - CHROMA_DB_IMPL=duckdb+parquet
+  #     - CHROMA_PERSISTENT_DIRECTORY=/data
+  #   volumes:
+  #     - ./vectorstore:/data
+  #   networks:
+  #     - rag-network
+
+volumes:
+  ollama_data:
+
+networks:
+  rag-network:
+    driver: bridge
